@@ -1,262 +1,64 @@
 # AgentOps Guardian 🛡️
 
-[![Docker Hub](https://img.shields.io/docker/v/mitanuriel/agentsecops-guardian?label=Docker%20Hub&logo=docker)](https://hub.docker.com/r/mitanuriel/agentsecops-guardian)
+AgentOps Guardian is a Python CLI that scans one text file at a time for possible credentials, personal data and risky code patterns. It writes a Markdown report for human review. The default checks run locally without an API key.
 
-**AgentOps Guardian** is a self-healing DevOps framework built for the **Mistral AI Hackathon 2026** that automatically detects and repairs LLM vulnerabilities in real-time. By integrating Mistral AI, it monitors agentic workflows for prompt injections and "hallucination crashes," autonomously pushing verified code fixes to secure the pipeline.
+Built for the **Mistral AI Hackathon 2026**, the project explored automated remediation. The current CLI does not monitor live agents, block prompts, patch code or deploy fixes.
 
-## Features
+## Quick start
 
-- 🔍 **Real-time Vulnerability Detection** - Continuously monitors LLM-powered agents for security threats
-- 🛡️ **Prompt Injection Defense** - Identifies and blocks malicious prompt injection attempts
-- 🔧 **Self-Healing Capabilities** - Automatically generates and applies code fixes to vulnerable components
-- 🤖 **Mistral AI Integration** - Leverages Mistral AI for intelligent threat analysis and remediation
-- 📊 **Hallucination Crash Prevention** - Detects and mitigates LLM output anomalies before they impact production
-- ✅ **Verified Fix Deployment** - Validates and safely deploys security patches to the pipeline
-- 📄 **Text Analysis & Security Reporting** - Analyzes text files for security vulnerabilities and generates comprehensive reports
+Try a synthetic example with Python 3.11 and [uv](https://docs.astral.sh/uv/) on macOS or Linux.
 
-## Installation
-
-### Prerequisites
-
-Install [uv](https://github.com/astral-sh/uv) - a fast Python package installer:
-
-```bash
-# On macOS/Linux:
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Or with pip:
-pip install uv
-```
-
-### Setup
-
-```bash
-# Clone the repository
-git clone <your-repo-url>
+```sh
+git clone https://github.com/mitanuriel/agentSecOps_Guardian.git
 cd agentSecOps_Guardian
-
-# Create a virtual environment and install dependencies
-uv venv
-source .venv/bin/activate  # On macOS/Linux
-# .venv\Scripts\activate  # On Windows
-
-# Install dependencies
-uv pip install -r requirements.txt
+uv venv --python 3.11
+source .venv/bin/activate
+uv pip install -e .
+echo 'contact=demo@example.org' > sample.txt
+secure sample.txt -o report.md
 ```
 
-### Installing the Package in development mode 
+Open `report.md`. The report should flag `demo@example.org` on line 1. Run `secure --help` for more options.
 
-To install the `secure` CLI tool system-wide:
+## Reading the report
 
-```bash
-# Install in development mode (recommended for development)
-pip install -e .
+The [CLI](agentsecops/main.py) applies [pattern checks](agentsecops/securityinstructions/__init__.py) and [reports](agentsecops/reporting/__init__.py) matches with line numbers and context.
+
+- **Treat reports as sensitive.** They can include unredacted matches and entire source lines.
+- **Check the console for warnings.** The CLI can exit successfully even when it finds issues or a Mistral request fails. Using `--no-patterns` without `--mistral` skips both checks.
+
+## Optional Mistral analysis
+
+With `--mistral`, the [client](agentsecops/mistral_client.py) sends the processed file content to Mistral. Some modes also send local findings. Use only data you have permission to share.
+
+Set `MISTRAL_API_KEY` in your environment to try a prompt injection review.
+
+```sh
+secure sample.txt --mistral --analysis-type prompt_injection -o review.md
 ```
 
-or
-
-```bash
-uv build
-```
-
-After installation, you can run the `secure` command from anywhere:
-
-```bash
-# Run security analysis on a file
-secure ./tests/example_backend.py
-
-# With Mistral AI analysis (requires API key)
-secure ./tests/example_backend.py --mistral --mistral-key your_api_key
-```
-
-📋 Report generated: report.md
+Other modes include `security_analysis` (default), `hallucination`, `secure_coding` and `compliance`.
 
 ## Docker
 
-Pull and run the image without any local installation:
+The [Dockerfile](Dockerfile) runs `secure` as a non-root user. Build locally from the repository root or see [Docker Hub](https://hub.docker.com/r/mitanuriel/agentsecops-guardian).
 
-```bash
-# Pull from Docker Hub
-docker pull mitanuriel/agentsecops-guardian:latest
-
-# Run (shows help)
-docker run --rm mitanuriel/agentsecops-guardian
-
-# Analyze a local file
-docker run --rm \
-  -v $(pwd):/data \
-  -e MISTRAL_API_KEY=your_key_here \
-  mitanuriel/agentsecops-guardian /data/yourfile.txt -o /data/report.md
+```sh
+docker build -t agentops-guardian .
+docker run --rm agentops-guardian --help
 ```
 
-## Usage
+## Testing and delivery
 
-### Running the Security Analysis CLI
+Run the CLI and parser tests in the active virtual environment.
 
-After installation, you can use the `secure` command:
-
-```bash
-# Basic usage - analyze a text file and generate security report
-secure input_file.txt
-
-# With output file specification
-secure input_file.txt -o security_report.md
-
-# With text processing options
-secure input_file.txt -l -s -w --lines
-
-# With Mistral AI analysis (requires API key)
-secure input_file.txt --mistral --mistral-key your_api_key
-
-# With different analysis types
-secure input_file.txt --mistral --analysis-type prompt_injection
-
-# Advanced options
-secure input_file.txt --verbose --no-patterns
-
-# Available options:
-# -l, --lowercase              Convert text to lowercase
-# -s, --strip                  Strip leading/trailing whitespace
-# -w, --remove-whitespace      Remove extra whitespace between words
-# --lines                     Process line by line (removes empty lines)
-# -o, --output                 Output report file path (default: report.md)
-# --mistral                   Enable Mistral AI analysis
-# --mistral-key               Mistral API key (overrides MISTRAL_API_KEY env var)
-# --analysis-type             Type of Mistral analysis (prompt_injection, hallucination, etc.)
-# --verbose                   Enable verbose output
-# --no-patterns               Skip pattern-based security analysis
-```
-
-### Example Workflow
-
-1. **Analyze a configuration file for security issues:**
-   ```bash
-   python -m agentsecops.main config.txt -o config_security_report.md
-   ```
-
-2. **Process and analyze a log file:**
-   ```bash
-   python -m agentsecops.main app.log --lines -s -o log_analysis.md
-   ```
-
-3. **Analyze code files for potential vulnerabilities:**
-   ```bash
-   python -m agentsecops.main source_code.py -o code_security_report.md
-   ```
-
-## Development
-
-```bash
-# Install development dependencies
+```sh
 uv pip install -r requirements-dev.txt
-
-# Run tests
-pytest
-
-# Run specific test files
-pytest tests/test_main.py
-pytest tests/test_textfile_parsing.py
-
-# Run linter
-flake8 agentsecops tests
-
-# Format code
-black agentsecops tests
+python -m pytest tests/test_textfile_parsing.py tests/test_main.py
 ```
 
-## Architecture
+[CI](.github/workflows/ci.yml) runs these tests on Python 3.10 and 3.11 with coverage. The [integration workflow](.github/workflows/agentsecops-parsers.yml) checks parsing, pattern matching, prompt templates and report generation without calling the live Mistral API.
 
-The current architecture focuses on text analysis and security reporting:
+The [social media dashboard](tests/src/social_media_backend.py) is a separate FastAPI demo that generates posts with Mistral. Its [deployment workflow](.github/workflows/deploy.yml) restarts the demo and checks its health independently of CI.
 
-```
-agentsecops/
-├── __init__.py               # Package initialization
-├── main.py                  # Main CLI orchestrator
-├── cli.py                   # Original CLI (deprecated, use main.py)
-├── parsing/
-│   └── textfile.py          # Text file parsing utilities
-├── securityinstructions/    # Security analysis module
-│   └── __init__.py          # Security pattern detection
-└── reporting/               # Reporting module
-    └── __init__.py          # Markdown report generation
-
-tests/
-├── test_main.py             # Main workflow tests
-└── test_textfile_parsing.py # Text parsing tests
-```
-
-### How It Works
-
-1. **Text Parsing** - `agentsecops/parsing/textfile.py` reads and processes text files with various transformation options
-2. **Security Analysis** - `agentsecops/securityinstructions/` analyzes content for:
-   - Potential passwords and credentials
-   - API keys and secrets
-   - Sensitive data patterns (emails, credit cards, SSNs)
-   - Common security issues (eval(), exec(), insecure protocols)
-3. **Report Generation** - `agentsecops/reporting/` creates comprehensive markdown reports with findings
-4. **CLI Orchestration** - `agentsecops/main.py` coordinates the entire workflow
-
-## Security Analysis Capabilities
-
-The system detects various security issues:
-
-- **Passwords**: `password=`, `passwd=`, `pwd=` patterns
-- **API Keys**: `api_key=`, `secret=`, `token=` patterns and long hex strings
-- **Sensitive Data**: Credit card numbers, SSN patterns, email addresses
-- **Security Issues**: Use of `eval()`, `exec()`, `pickle.load()`, insecure HTTP, path traversal
-
-## Example Security Report
-
-When you run the analysis, it generates a detailed markdown report:
-
-```markdown
-# Security Analysis Report
-**Generated:** 2026-02-28 12:34:56
-
----
-## Analysis Metadata
-- **Content Length:** 1024 characters
-- **Line Count:** 42 lines
-
----
-## 🔴 Potential Passwords Found (2)
-### Line 15
-**Match:** `password = secret123`
-**Context:** `database_password = secret123`
-
-### Line 23
-**Match:** `api_key = abc123`
-**Context:** `config.api_key = abc123`
-
----
-## 📊 Summary
-- **Total Findings:** 5
-- **Passwords:** 2
-- **API Keys:** 1
-- **Sensitive Data:** 1
-- **Security Issues:** 1
-
-⚠️  **Recommendation:** Review the findings above and address any genuine security issues.
-```
-
-## Contributing
-
-Contributions are welcome! Please see [CONTRIBUTING.md](docs/CONTRIBUTING.md) for details.
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/security-enhancement`)
-3. Commit your changes (`git commit -m 'Add security enhancement'`)
-4. Push to the branch (`git push origin feature/security-enhancement`)
-5. Open a Pull Request
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-**Built with ❤️ for Mistral AI Hackathon 2026**
-
-## Mistral AI Hackathon 2026
-
-This project was created for the **Mistral AI Hackathon 2026**, showcasing the potential of AI-driven security automation in DevOps workflows. AgentOps Guardian demonstrates how advanced language models can be leveraged to create self-healing systems that protect against emerging LLM security threats.
+[MIT License](LICENSE)
